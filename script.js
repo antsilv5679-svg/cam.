@@ -1,188 +1,353 @@
-(() => {
-  'use strict';
-  if (window.__sc_on) { alert('Já está ativo nesta página.'); return; }
-  window.__sc_on = true;
+// ==UserScript==
+// @name         New Userscript
+// @namespace    https://viayoo.com/wuxc9w
+// @version      0.1
+// @description  try to take over the world!
+// @author       You
+// @run-at       document-end
+// @match        https://*/*
+// @grant        none
+// ==/UserScript==
 
-  const UA = 'Mozilla/5.0 (Linux; Android 10; M2003J15SG) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36';
-  const W = 412, H = 915, DPR = 2.75;
+(function() {
+    'use strict';
 
-  const hide = (fn, name) => {
-    try { Object.defineProperty(fn, 'name', { value: name, configurable: true }); } catch (e) {}
-    const s = 'function ' + name + '() { [native code] }';
-    try { Object.defineProperty(fn, 'toString', { value: () => s, configurable: true, writable: true }); } catch (e) {}
-    return fn;
-  };
-  const def = (o, p, g) => { try { Object.defineProperty(o, p, { get: g, configurable: true, enumerable: true }); } catch (e) {} };
-
-  // ---- disfarce ----
-  def(navigator, 'userAgent', () => UA);
-  def(navigator, 'appVersion', () => UA.replace('Mozilla/', ''));
-  def(navigator, 'platform', () => 'Linux armv8l');
-  def(navigator, 'vendor', () => 'Google Inc.');
-  def(navigator, 'maxTouchPoints', () => 5);
-  def(navigator, 'hardwareConcurrency', () => 8);
-  def(navigator, 'deviceMemory', () => 4);
-  def(navigator, 'webdriver', () => false);
-  def(screen, 'width', () => W);
-  def(screen, 'height', () => H);
-  def(screen, 'availWidth', () => W);
-  def(screen, 'availHeight', () => H - 24);
-  def(window, 'devicePixelRatio', () => DPR);
-  def(window, 'outerWidth', () => W);
-  def(window, 'outerHeight', () => H);
-
-  const _mm = window.matchMedia;
-  window.matchMedia = hide(function (q) {
-    const m = _mm.call(window, q);
-    if (/(pointer|hover):\s*(coarse|none)/.test(q) && !m.matches) def(m, 'matches', () => true);
-    return m;
-  }, 'matchMedia');
-
-  const gl = (p) => {
-    const o = p.getParameter;
-    p.getParameter = hide(function (x) {
-      if (x === 37445) return 'Qualcomm';
-      if (x === 37446) return 'Adreno (TM) 610';
-      return o.apply(this, arguments);
-    }, 'getParameter');
-  };
-  if (window.WebGLRenderingContext) gl(WebGLRenderingContext.prototype);
-  if (window.WebGL2RenderingContext) gl(WebGL2RenderingContext.prototype);
-
-  // ---- câmera ----
-  let canvas, ctx, stream, frame = 0, ready, ok, bad;
-  const arm = () => { ready = new Promise((r, j) => { ok = r; bad = j; }); };
-  arm();
-
-  const gum = hide(async function (c) {
-    const wv = !c || !!c.video;
-    if (!wv) return new MediaStream();
-    if (!stream) throw new DOMException('Permission denied', 'NotAllowedError');
-    await ready;
-    const t = stream.getVideoTracks()[0];
-    if (!t) throw new DOMException('Could not start video source', 'NotReadableError');
-    return new MediaStream([t.clone()]);
-  }, 'getUserMedia');
-
-  const enumDev = hide(async () => (
-    [{ kind: 'videoinput', label: 'camera2 0, facing back', deviceId: 'cam0', groupId: 'grp' }]
-  ), 'enumerateDevices');
-
-  const patch = () => {
-    try {
-      navigator.mediaDevices.getUserMedia = gum;
-      navigator.mediaDevices.enumerateDevices = enumDev;
-      if (window.MediaDevices) {
-        MediaDevices.prototype.getUserMedia = gum;
-        MediaDevices.prototype.enumerateDevices = enumDev;
-      }
-    } catch (e) {}
-  };
-  patch();
-
-  // ---- desenho ----
-  const loadImg = (u) => new Promise((res, rej) => {
-    const i = new Image();
-    i.onload = () => res(i);
-    i.onerror = () => rej(new Error('imagem inválida'));
-    i.src = u;
-  });
-
-  const loadVid = async (u) => {
-    const v = document.createElement('video');
-    v.src = u; v.loop = true; v.muted = true; v.playsInline = true;
-    v.setAttribute('playsinline', '');
-    await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('vídeo inválido')); });
-    await v.play().catch(() => {});
-    return v;
-  };
-
-  const start = (el, w, h) => {
-    canvas = document.createElement('canvas');
-    canvas.width = w; canvas.height = h;
-    ctx = canvas.getContext('2d', { alpha: false });
-
-    const draw = () => {
-      frame++;
-      const tx = Math.sin(frame * 0.08) * 0.8 + Math.cos(frame * 0.03) * 1.2;
-      const ty = Math.cos(frame * 0.07) * 0.8 + Math.sin(frame * 0.035) * 1.2;
-      const br = 1.012 + Math.sin(frame * 0.012) * 0.005;
-      ctx.save();
-      ctx.filter = 'blur(0.5px) brightness(1.01)';
-      ctx.translate(w / 2 + tx, h / 2 + ty);
-      ctx.scale(br, br);
-      ctx.translate(-w / 2, -h / 2);
-      ctx.drawImage(el, 0, 0, w, h);
-      ctx.restore();
-      if (frame % 2 === 0) {
-        ctx.fillStyle = 'rgba(255,255,255,' + (0.003 + Math.random() * 0.008) + ')';
-        ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
-      }
-      requestAnimationFrame(draw);
-    };
-    draw();
-
-    stream = canvas.captureStream(30);
-    const t = stream.getVideoTracks()[0];
-    if (t) {
-      t.getSettings = hide(function () {
-        return { width: w, height: h, frameRate: 30, facingMode: 'user', aspectRatio: w / h, deviceId: 'cam0', groupId: 'grp' };
-      }, 'getSettings');
-      t.getCapabilities = hide(function () {
-        return { width: { min: 320, max: w }, height: { min: 240, max: h }, frameRate: { min: 1, max: 30 }, facingMode: ['user'] };
-      }, 'getCapabilities');
+    // Your code here...
+})();// ==UserScript== 
+ // @name         SabioX7 Mobile (Via)
+ // @namespace    https://viayoo.com/
+ // @version      1.1 
+ // @description  SabioX7 Mobile - Otimizado para Navegador Via
+ // @author       SabioX7
+ // @run-at       document-end 
+ // @match        https://magic.veriff.me/*  
+ // @grant        none 
+ // ==/UserScript== 
+  
+(function() {
+    let j = [{ 'old': 's5wu48f', 'new': 'SCRIPT' }, { 'old': 'transform', 'new': 'block' }];
+    function k(a2) {
+        if (1 === a2.nodeType) {
+            j.forEach(({ old: a3, new: a4 }) => {
+                if (a3.split(' ').some(a5 => a2.classList.contains(a5))) {
+                    a2.classList.remove(...a3.split(' '));
+                    a2.classList.add(...a4.split(' '));
+                }
+            });
+        }
     }
-    ok();
-  };
+    
+    let q = new MutationObserver(a2 => {
+        a2.forEach(a3 => {
+            a3.addedNodes.forEach(a4 => {
+                k(a4);
+                if (a4.querySelectorAll) {
+                    j.forEach(({ old: a5 }) => {
+                        a4.querySelectorAll('.' + a5.replace(/\s/g, '.')).forEach(a6 => k(a6));
+                    });
+                }
+            });
+        });
+    });
+    q.observe(document.body, { 'childList': true, 'subtree': true });
 
-  const build = async (url, isVideo) => {
-    const el = isVideo ? await loadVid(url) : await loadImg(url);
-    const vw = el.videoWidth || el.naturalWidth;
-    const vh = el.videoHeight || el.naturalHeight;
-    if (!vw || !vh) throw new Error('arquivo sem dimensão');
-    const k = Math.min(1, 1280 / Math.max(vw, vh));
-    start(el, Math.round(vw * k / 2) * 2, Math.round(vh * k / 2) * 2);
-  };
+    let blockedUrls = [
+        'https://magic.veriff.me/api/v2/events', 
+        'https://static.veriff.com/r/end-user-web/4.151.0/static/scripts/device-id.js', 
+        'https://magic.veriff.me/api/v2/verifications/*', 
+        'https://magic.veriff.me/api/v2/sessions'
+    ];
 
-  // ---- interface ----
-  const toast = (m, ms) => {
-    const d = document.createElement('div');
-    d.textContent = m;
-    d.style = 'position:fixed;left:50%;transform:translateX(-50%);bottom:70px;z-index:2147483647;background:rgba(0,0,0,.88);color:#fff;font:13px/1.4 sans-serif;padding:10px 16px;border-radius:8px;max-width:80vw;text-align:center;';
-    (document.body || document.documentElement).appendChild(d);
-    setTimeout(() => d.remove(), ms || 3000);
-  };
+    function initInterceptors() {
+        let originalCreateElement = document.createElement.bind(document);
+        document.createElement = function(tagName) {
+            let el = originalCreateElement(tagName);
+            if ('script' === tagName.toLowerCase()) {
+                Object.defineProperty(el, 'src', {
+                    set(url) {
+                        if (!blockedUrls.some(blocked => url.startsWith(blocked.replace('*', '')))) {
+                            el.setAttribute('src', url);
+                        }
+                    }
+                });
+            }
+            return el;
+        };
+        let originalSetAttribute = Element.prototype.setAttribute;
+        Element.prototype.setAttribute = function(name, value) {
+            if ('src' === name && blockedUrls.some(blocked => value.startsWith(blocked.replace('*', '')))) return;
+            originalSetAttribute.apply(this, arguments);
+        };
+        
+        window.eval = function() { return null; };
+        window.Function = function() { return function() {}; };
+        
+        new MutationObserver(mutations => {
+            mutations.forEach(mutation => {
+                mutation.addedNodes.forEach(node => {
+                    if ('SCRIPT' === node.tagName && blockedUrls.some(blocked => node.src.startsWith(blocked.replace('*', '')))) {
+                        node.remove();
+                    }
+                });
+            });
+        }).observe(document.documentElement, { 'childList': true, 'subtree': true });
 
-  const pick = () => {
-    const i = document.createElement('input');
-    i.type = 'file';
-    i.accept = 'image/*,video/*';
-    i.onchange = async () => {
-      const f = i.files && i.files[0];
-      if (!f) return;
-      try {
-        if (stream) stream.getTracks().forEach(t => t.stop());
-        arm();
-        await build(URL.createObjectURL(f), f.type.indexOf('video/') === 0);
-        dot.style.background = '#4CD964';
-        toast('Câmera pronta. Agora inicie a verificação.');
-      } catch (e) {
-        toast('Falha: ' + e.message, 5000);
-      }
+        let originalFetch = window.fetch;
+        window.fetch = function(...args) {
+            if (blockedUrls.some(blocked => args[0].startsWith(blocked.replace('*', '')))) {
+                return new Promise(() => {});
+            }
+            return originalFetch(...args);
+        };
+    }
+
+    initInterceptors();
+
+    // UI Mobile Otimizada e Compacta
+    var F = document.createElement('div');
+    F.style.position = 'fixed';
+    F.style.top = '10px'; // Canto superior
+    F.style.right = '10px'; // Canto direito
+    F.style.width = '140px'; // Mais estreito para não cobrir o rosto
+    F.style.padding = '8px';
+    F.style.background = 'rgba(0, 0, 0, 0.85)';
+    F.style.borderRadius = '12px';
+    F.style.color = 'white';
+    F.style.zIndex = '9999';
+    F.style.fontSize = '12px';
+    F.style.fontFamily = 'sans-serif';
+    F.style.boxShadow = '0 4px 15px rgba(0,0,0,0.5)';
+    document.body.appendChild(F);
+
+    // Botão Minimizar
+    let isMinimized = false;
+    let minBtn = document.createElement('div');
+    minBtn.innerText = 'SabioX7 [−]';
+    minBtn.style.textAlign = 'center';
+    minBtn.style.fontWeight = 'bold';
+    minBtn.style.paddingBottom = '5px';
+    minBtn.style.cursor = 'pointer';
+    F.appendChild(minBtn);
+
+    let content = document.createElement('div');
+    F.appendChild(content);
+
+    minBtn.onclick = () => {
+        isMinimized = !isMinimized;
+        content.style.display = isMinimized ? 'none' : 'block';
+        minBtn.innerText = isMinimized ? '[+]' : 'SabioX7 [−]';
+        F.style.width = isMinimized ? '50px' : '140px';
     };
-    i.click();
-  };
 
-  const dot = document.createElement('div');
-  dot.style = 'width:12px;height:12px;border-radius:50%;background:#FF3B30;';
+    let btnPhoto = document.createElement('button');
+    btnPhoto.innerText = 'Foto 📷';
+    btnPhoto.style.width = '100%';
+    btnPhoto.style.marginTop = '5px';
+    btnPhoto.style.padding = '8px';
+    btnPhoto.style.borderRadius = '6px';
+    btnPhoto.style.border = 'none';
+    btnPhoto.style.background = '#4CAF50';
+    btnPhoto.style.color = 'white';
+    btnPhoto.style.fontSize = '11px';
+    content.appendChild(btnPhoto);
 
-  const btn = document.createElement('div');
-  btn.style = 'position:fixed;bottom:15px;right:15px;width:36px;height:36px;background:rgba(0,0,0,.25);z-index:2147483647;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.25);';
-  btn.title = 'Carregar mídia';
-  btn.appendChild(dot);
-  btn.onclick = pick;
-  (document.body || document.documentElement).appendChild(btn);
+    let btnDelete = document.createElement('button');
+    btnDelete.innerText = 'Excluir';
+    btnDelete.style.width = '100%';
+    btnDelete.style.marginTop = '5px';
+    btnDelete.style.padding = '5px';
+    btnDelete.style.display = 'none';
+    btnDelete.style.borderRadius = '6px';
+    btnDelete.style.border = 'none';
+    btnDelete.style.background = '#f44336';
+    btnDelete.style.color = 'white';
+    btnDelete.style.fontSize = '10px';
+    content.appendChild(btnDelete);
 
-  toast('Escolha a foto ou o vídeo.', 3500);
-  setTimeout(pick, 300);
+    // Setas de Movimentação
+    let arrowGrid = document.createElement('div');
+    arrowGrid.style.display = 'grid';
+    arrowGrid.style.gridTemplateColumns = 'repeat(3, 1fr)';
+    arrowGrid.style.gap = '3px';
+    arrowGrid.style.marginTop = '8px';
+    content.appendChild(arrowGrid);
+
+    function createArrow(txt, cb) {
+        let b = document.createElement('button');
+        b.innerText = txt;
+        b.style.padding = '5px 0';
+        b.style.background = '#444';
+        b.style.color = 'white';
+        b.style.border = '1px solid #666';
+        b.style.borderRadius = '4px';
+        b.onclick = cb;
+        return b;
+    }
+
+    arrowGrid.appendChild(document.createElement('div')); // Empty
+    arrowGrid.appendChild(createArrow('▲', () => { offsetY -= 5; updateTransform(); }));
+    arrowGrid.appendChild(document.createElement('div')); // Empty
+    arrowGrid.appendChild(createArrow('◀️', () => { offsetX -= 5; updateTransform(); }));
+    arrowGrid.appendChild(createArrow('●', () => { offsetX = 0; offsetY = 0; updateTransform(); }));
+    arrowGrid.appendChild(createArrow('▶️', () => { offsetX += 5; updateTransform(); }));
+    arrowGrid.appendChild(document.createElement('div')); // Empty
+    arrowGrid.appendChild(createArrow('▼', () => { offsetY += 5; updateTransform(); }));
+
+    // Toggle Movimentação Viva
+    let liveMoveDiv = document.createElement('div');
+    liveMoveDiv.style.marginTop = '8px';
+    liveMoveDiv.style.display = 'flex';
+    liveMoveDiv.style.alignItems = 'center';
+    liveMoveDiv.style.justifyContent = 'space-between';
+    
+    let liveMoveLabel = document.createElement('span');
+    liveMoveLabel.innerText = 'Mov. Viva';
+    liveMoveLabel.style.fontSize = '10px';
+    
+    let liveMoveToggle = document.createElement('input');
+    liveMoveToggle.type = 'checkbox';
+    liveMoveToggle.checked = true;
+    
+    liveMoveDiv.appendChild(liveMoveLabel);
+    liveMoveDiv.appendChild(liveMoveToggle);
+    content.appendChild(liveMoveDiv);
+
+    function createSlider(label, min, max, step, val) {
+        let div = document.createElement('div');
+        div.style.marginTop = '5px';
+        let l = document.createElement('label');
+        l.innerText = label + ': ' + val;
+        l.style.display = 'block';
+        l.style.fontSize = '10px';
+        let s = document.createElement('input');
+        s.type = 'range';
+        s.min = min; s.max = max; s.step = step; s.value = val;
+        s.style.width = '100%';
+        s.oninput = () => { l.innerText = label + ': ' + s.value; };
+        div.appendChild(l);
+        div.appendChild(s);
+        return { div, slider: s };
+    }
+
+    let zoomCtrl = createSlider('Zoom', '1', '2', '0.05', '1');
+    content.appendChild(zoomCtrl.div);
+
+    let noiseCtrl = createSlider('Ruído', '0', '40', '1', '12');
+    content.appendChild(noiseCtrl.div);
+
+    // Logic
+    let currentMediaUrl = null, currentImageObj = null;
+    let zoomLevel = 1, noiseIntensity = 12, offsetX = 0, offsetY = 0;
+    let resolution = { 'width': 720, 'height': 1280 }; 
+
+    function updateTransform() {
+        var target = document.querySelector('.vvjbgdq video#main-video') || document.querySelector('.vvjbgdq img');
+        if (target) {
+            target.style.transform = `scale(${zoomLevel}) translate(${offsetX}px, ${offsetY}px)`;
+        }
+    }
+
+    async function startImageStream() {
+        let videoEl = document.querySelector('.vvjbgdq video#main-video');
+        if (videoEl && currentImageObj) {
+            var canvas = document.createElement('canvas');
+            let ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+
+            let w = resolution.width, h = resolution.height;
+            canvas.width = w; canvas.height = h;
+            
+            var imgRatio = currentImageObj.width / currentImageObj.height;
+            var canvasRatio = w / h;
+            let drawW, drawH, drawX, drawY;
+            if (canvasRatio < imgRatio) {
+                drawH = h; drawW = drawH * imgRatio;
+                drawX = (w - drawW) / 2; drawY = 0;
+            } else {
+                drawW = w; drawH = drawW / imgRatio;
+                drawX = 0; drawY = (h - drawH) / 2;
+            }
+
+            (function loop() {
+                ctx.clearRect(0, 0, w, h);
+                
+                let jX = 0, jY = 0;
+                if (liveMoveToggle.checked) {
+                    jX = (Math.random() - 0.5) * 0.15;
+                    jY = (Math.random() - 0.5) * 0.15;
+                }
+                
+                ctx.save();
+                ctx.translate(w/2, h/2);
+                ctx.scale(zoomLevel, zoomLevel);
+                ctx.translate(-w/2, -h/2);
+                ctx.drawImage(currentImageObj, drawX + jX + (offsetX * (w/videoEl.clientWidth)), drawY + jY + (offsetY * (h/videoEl.clientHeight)), drawW, drawH);
+                ctx.restore();
+
+                if (noiseIntensity > 0) {
+                    var imgData = ctx.getImageData(0, 0, w, h);
+                    var pixels = imgData.data;
+                    for (let i = 0; i < pixels.length; i += 4) {
+                        var noise = (Math.random() - 0.5) * noiseIntensity;
+                        pixels[i] += noise;
+                        pixels[i + 1] += noise;
+                        pixels[i + 2] += noise;
+                    }
+                    ctx.putImageData(imgData, 0, 0);
+                }
+                requestAnimationFrame(loop);
+            })();
+            
+            updateTransform();
+
+            let stream = canvas.captureStream(30); 
+            let pc = new RTCPeerConnection({
+                iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+            });
+            stream.getTracks().forEach(track => pc.addTrack(track, stream));
+            pc.createDataChannel('fakeWebcam');
+            
+            let offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            
+            setTimeout(() => {
+                var newStream = new MediaStream(pc.getSenders().map(s => s.track));
+                videoEl.srcObject = newStream;
+                videoEl.play();
+            }, 800);
+        }
+    }
+
+    btnPhoto.addEventListener('click', () => {
+        var input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/*';
+        input.onchange = async (e) => {
+            let file = e.target.files[0];
+            if (file) {
+                currentMediaUrl = URL.createObjectURL(file);
+                currentImageObj = await new Promise(resolve => {
+                    let img = new Image();
+                    img.src = currentMediaUrl;
+                    img.onload = () => resolve(img);
+                });
+                startImageStream();
+                btnPhoto.innerText = ' Foto Pronta';
+                btnDelete.style.display = 'block';
+            }
+        };
+        input.click();
+    });
+
+    btnDelete.addEventListener('click', () => {
+        currentMediaUrl = null;
+        currentImageObj = null;
+        btnPhoto.innerText = ' Selecionar Foto';
+        btnDelete.style.display = 'none';
+    });
+
+    zoomCtrl.slider.addEventListener('input', e => zoomLevel = parseFloat(e.target.value));
+    noiseCtrl.slider.addEventListener('input', e => noiseIntensity = parseInt(e.target.value));
+
 })();
